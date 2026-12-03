@@ -18,6 +18,11 @@ SPEC.loader.exec_module(deploy_skills)
 
 
 class TargetConfigurationTests(unittest.TestCase):
+    def test_cursor_user_skill_directory_is_configured(self) -> None:
+        targets = dict(deploy_skills.build_target_roots())
+
+        self.assertEqual(targets["Cursor"], Path.home() / ".cursor" / "skills")
+
     def test_antigravity_current_and_legacy_directories_are_configured(self) -> None:
         targets = dict(deploy_skills.build_target_roots())
 
@@ -90,6 +95,7 @@ class DeploySkillsTests(unittest.TestCase):
         self.targets = (
             ("Claude", self.root / "targets" / ".claude" / "skills"),
             ("Codex", self.root / "targets" / ".agents" / "skills"),
+            ("Cursor", self.root / "targets" / ".cursor" / "skills"),
             (
                 "Antigravity",
                 self.root / "targets" / ".gemini" / "config" / "skills",
