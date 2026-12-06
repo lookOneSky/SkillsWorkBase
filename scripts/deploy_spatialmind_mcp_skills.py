@@ -47,6 +47,8 @@ def install(name: str, target_root: Path) -> None:
         "SpatialMind MCP",
         ignored_root_names=frozenset({f"{name}.zip"}),
     )
+    if name == skill_deployer.SPATIAL_MIND_UE_MCP:
+        skill_deployer.retire_spatial_mind_ue_entries(target_root)
 
 
 def parse_args() -> argparse.Namespace:
@@ -68,7 +70,16 @@ def main() -> int:
         else skill_deployer.spatial_mind_skills_dir()
     )
     try:
-        names = args.skills or available_skills()
+        if args.skills:
+            requested = (
+                skill_deployer.SPATIAL_MIND_UE_MCP
+                if name in skill_deployer.MERGED_UE_SKILLS
+                else name
+                for name in args.skills
+            )
+            names = list(dict.fromkeys(requested))
+        else:
+            names = available_skills()
     except (FileNotFoundError, OSError) as error:
         print(f"SpatialMind MCP Skill 部署失败：{error}", file=sys.stderr)
         return 1

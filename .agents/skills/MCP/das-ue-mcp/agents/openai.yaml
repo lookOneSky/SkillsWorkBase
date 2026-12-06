@@ -1,0 +1,4 @@
+interface:
+  display_name: "UE MCP"
+  short_description: "通过 UE 连接器导入 OBJ、换算坐标、查询资产路径或设置天气与时间"
+  default_prompt: "使用 $das-ue-mcp 把当前 Unreal 关卡的时间调到上午九点半。"

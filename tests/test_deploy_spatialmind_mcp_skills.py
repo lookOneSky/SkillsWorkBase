@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import re
 import sys
 import tempfile
 import unittest
@@ -100,6 +101,97 @@ class DeploySpatialMindMcpSkillsTests(unittest.TestCase):
 
         self.assertEqual(self.run_main("das-missing"), 0)
         self.assertFalse((self.target / "das-missing").exists())
+
+    def test_installed_router_contains_four_readable_business_guides(self) -> None:
+        name = deploy_mcp.skill_deployer.SPATIAL_MIND_UE_MCP
+        with patch.object(deploy_mcp, "MCP_SOURCE_ROOT", ROOT / ".agents" / "skills" / "MCP"):
+            self.assertEqual(self.run_main(), 0)
+
+        manifest = self.target / name / "SKILL.md"
+        ue_entries = [
+            entry for entry in self.target.rglob("SKILL.md")
+            if entry.relative_to(self.target).parts[0].startswith(("das-ue-", "das-unreal-"))
+        ]
+        self.assertEqual(ue_entries, [manifest])
+        links = re.findall(r"\]\(([^)]+\.md)\)", manifest.read_text(encoding="utf-8"))
+        self.assertEqual(len(set(links)), 4)
+        for link in links:
+            guide = manifest.parent / link
+            self.assertTrue(guide.read_text(encoding="utf-8").strip(), link)
+
+    def test_migration_preserves_payload_other_skills_and_renamed_entries(self) -> None:
+        deployer = deploy_mcp.skill_deployer
+        name = deployer.SPATIAL_MIND_UE_MCP
+        self.create_skill(name)
+        for old_name in deployer.MERGED_UE_SKILLS:
+            old = self.target / old_name
+            old.mkdir(parents=True)
+            (old / "SKILL.md").write_text(
+                f"---\nname: {old_name}\nallowed-tools: [obj-ue-import-mcp:tool]\n---\n",
+                encoding="utf-8",
+            )
+        local_tool = self.target / "das-ue-import-obj" / "ObjUeImport" / "das_ue_launcher.exe"
+        local_tool.parent.mkdir()
+        local_tool.write_bytes(b"launcher")
+        manifests = {
+            "unrelated": "unrelated",
+            "renamed": "das-ue-weather",
+            "ue-weather": "das-ue-weather",
+            "ue-import-obj": "my-own-skill",
+        }
+        for directory_name, declared in manifests.items():
+            directory = self.target / directory_name
+            directory.mkdir()
+            (directory / "SKILL.md").write_text(f"---\nname: {declared}\n---\n", encoding="utf-8")
+
+        self.assertEqual(self.run_main(), 0)
+        self.assertEqual(self.run_main(), 0)
+
+        self.assertEqual(local_tool.read_bytes(), b"launcher")
+        self.assertEqual(
+            {entry.parent.name for entry in self.target.rglob("SKILL.md")},
+            {name, "unrelated", "renamed", "ue-import-obj"},
+        )
+
+    def test_legacy_named_requests_install_the_router_once(self) -> None:
+        deployer = deploy_mcp.skill_deployer
+        name = deployer.SPATIAL_MIND_UE_MCP
+        self.create_skill(name)
+        with patch.object(deploy_mcp, "install", wraps=deploy_mcp.install) as install:
+            self.assertEqual(self.run_main(*deployer.MERGED_UE_SKILLS, name), 0)
+
+        install.assert_called_once_with(name, self.target)
+        self.assertEqual(deploy_mcp.available_skills(), [name])
+
+    def test_spatial_mind_router_stays_active_after_shared_skill_updates(self) -> None:
+        deployer = deploy_mcp.skill_deployer
+        name = deployer.SPATIAL_MIND_UE_MCP
+        self.create_skill(name)
+        shared = self.root / "shared"
+        codex = self.root / "codex"
+        for old_name in deployer.MERGED_UE_SKILLS:
+            package = shared / old_name
+            package.mkdir(parents=True)
+            (package / "SKILL.md").write_text(f"---\nname: {old_name}\n---\n", encoding="utf-8")
+            (package / "payload").write_bytes(b"old")
+
+        with (
+            patch.object(deployer, "SHARED_SOURCE_ROOT", shared),
+            patch.object(deployer, "CLAUDE_SOURCE_ROOT", self.root / "claude"),
+            patch.object(deployer, "TARGET_ROOTS", (("SpatialMind", self.target), ("Codex", codex))),
+        ):
+            for old_name in deployer.MERGED_UE_SKILLS:
+                deployer.install(old_name)
+                self.assertTrue((self.target / old_name / "SKILL.md").is_file())
+            self.assertEqual(self.run_main(), 0)
+            for old_name in deployer.MERGED_UE_SKILLS:
+                self.assertFalse((self.target / old_name / "SKILL.md").exists())
+                (shared / old_name / "payload").write_bytes(b"updated")
+                deployer.install(old_name)
+                self.assertTrue((codex / old_name / "SKILL.md").is_file())
+                self.assertEqual((self.target / old_name / "payload").read_bytes(), b"updated")
+
+        self.assertEqual(list(self.target.rglob("SKILL.md")), [self.target / name / "SKILL.md"])
 
 
 if __name__ == "__main__":

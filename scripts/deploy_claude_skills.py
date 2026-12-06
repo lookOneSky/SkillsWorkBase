@@ -17,6 +17,8 @@ FRONTMATTER_RE = re.compile(r"\A---\s*\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL
 ROOT = Path(__file__).resolve().parent.parent
 SHARED_SOURCE_ROOT = ROOT / ".agents" / "skills"
 CLAUDE_SOURCE_ROOT = ROOT / ".claude" / "skills"
+SPATIAL_MIND_UE_MCP = "das-ue-mcp"
+MERGED_UE_SKILLS = ("das-ue-import-obj", "das-ue-weather")
 
 
 class SkillMissing(Exception):
@@ -106,21 +108,34 @@ def declared_name(skill_file: Path) -> str:
     return names[0]
 
 
+def has_skill_name(directory: Path, name: str) -> bool:
+    try:
+        return declared_name(directory / "SKILL.md") == name
+    except (OSError, UnicodeError, ValueError):
+        return False
+
+
 def remove_legacy_install(name: str, target_root: Path, product: str) -> None:
     if not name.startswith("das-"):
         return
     legacy = target_root / name.removeprefix("das-")
-    legacy_skill = legacy / "SKILL.md"
-    if not legacy_skill.is_file():
-        return
-    try:
-        legacy_name = declared_name(legacy_skill)
-    except (OSError, UnicodeError, ValueError):
-        return
-    if legacy_name != name:
+    if not has_skill_name(legacy, name):
         return
     remove(legacy)
     print(f"已清理 {product} 旧版无前缀目录：{legacy}")
+
+
+def retire_spatial_mind_ue_entries(target_root: Path) -> None:
+    for name in MERGED_UE_SKILLS:
+        for basename in (name, name.removeprefix("das-")):
+            directory = target_root / basename
+            if not has_skill_name(directory, name):
+                continue
+            if directory.resolve() != target_root.resolve() / basename:
+                raise SkillInvalid(f"旧 UE Skill 目录是链接，请检查其目标：{directory}")
+            # 启动编辑器等共享 Skill 仍会使用旧 OBJ 目录内的运行程序。
+            (directory / "SKILL.md").unlink(missing_ok=True)
+            print(f"已将 SpatialMind 业务入口合并至 {SPATIAL_MIND_UE_MCP}：{basename}")
 
 
 def install_to(
@@ -191,6 +206,12 @@ def install(name: str) -> None:
     for product, target_root in TARGET_ROOTS:
         if product in products:
             install_to(name, source, target_root, product)
+            if (
+                product == "SpatialMind"
+                and name in MERGED_UE_SKILLS
+                and has_skill_name(target_root / SPATIAL_MIND_UE_MCP, SPATIAL_MIND_UE_MCP)
+            ):
+                retire_spatial_mind_ue_entries(target_root)
             continue
         target = target_root / name
         if target.exists() or target.is_symlink():
