@@ -1,0 +1,4 @@
+interface:
+  display_name: "UE MCP (English)"
+  short_description: "Import OBJ, convert coordinates, find assets, and set weather"
+  default_prompt: "Use $das-ue-mcp-en to set the current Unreal level's time to 9:30 AM."
