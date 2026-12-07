@@ -102,22 +102,27 @@ class DeploySpatialMindMcpSkillsTests(unittest.TestCase):
         self.assertEqual(self.run_main("das-missing"), 0)
         self.assertFalse((self.target / "das-missing").exists())
 
-    def test_installed_router_contains_four_readable_business_guides(self) -> None:
+    def test_installed_routers_contain_four_readable_business_guides(self) -> None:
         name = deploy_mcp.skill_deployer.SPATIAL_MIND_UE_MCP
         with patch.object(deploy_mcp, "MCP_SOURCE_ROOT", ROOT / ".agents" / "skills" / "MCP"):
             self.assertEqual(self.run_main(), 0)
 
-        manifest = self.target / name / "SKILL.md"
+        manifests = [
+            self.target / router / "SKILL.md"
+            for router in (name, f"{name}-en")
+        ]
         ue_entries = [
             entry for entry in self.target.rglob("SKILL.md")
             if entry.relative_to(self.target).parts[0].startswith(("das-ue-", "das-unreal-"))
         ]
-        self.assertEqual(ue_entries, [manifest])
-        links = re.findall(r"\]\(([^)]+\.md)\)", manifest.read_text(encoding="utf-8"))
-        self.assertEqual(len(set(links)), 4)
-        for link in links:
-            guide = manifest.parent / link
-            self.assertTrue(guide.read_text(encoding="utf-8").strip(), link)
+        self.assertCountEqual(ue_entries, manifests)
+        for manifest in manifests:
+            with self.subTest(router=manifest.parent.name):
+                links = re.findall(r"\]\(([^)]+\.md)\)", manifest.read_text(encoding="utf-8"))
+                self.assertEqual(len(set(links)), 4)
+                for link in links:
+                    guide = manifest.parent / link
+                    self.assertTrue(guide.read_text(encoding="utf-8").strip(), link)
 
     def test_migration_preserves_payload_other_skills_and_renamed_entries(self) -> None:
         deployer = deploy_mcp.skill_deployer
